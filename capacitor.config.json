@@ -1,0 +1,16 @@
+{
+  "appId": "com.frivermen.nanocalc",
+  "appName": "NanoCalc",
+  "webDir": "www",
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#282828",
+      "overlaysWebView": false
+    },
+    "SystemBars": {
+      "style": "DARK",
+      "insetsHandling": "css"
+    }
+  }
+}

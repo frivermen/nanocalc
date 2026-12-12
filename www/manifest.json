@@ -1,9 +1,9 @@
 {
-  "id": "/nanocalc/",
+  "id": "./",
   "name": "NanoCalc",
   "short_name": "NanoCalc",
-  "start_url": "/nanocalc/",
-  "scope": "/nanocalc/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#282828",
   "theme_color": "#282828",
