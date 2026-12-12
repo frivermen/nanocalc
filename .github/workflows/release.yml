@@ -24,6 +24,8 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
 
       - name: Sync www to Android assets
         run: |
@@ -32,13 +34,8 @@ jobs:
           cp -r www/* android/app/src/main/assets/public/
           cp capacitor.config.json android/app/src/main/assets/capacitor.config.json
 
-      - name: Build unsigned release APK
+      - name: Decode Keystore and Build Signed Release APK
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleRelease
-
-      - name: Sign and align APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
@@ -46,20 +43,11 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           echo "$KEYSTORE_BASE64" | base64 -d > release.jks
-          BUILD_TOOLS_DIR=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
-          UNSIGNED="android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          ALIGNED="app-release-aligned.apk"
-          SIGNED="nanocalc-${{ github.ref_name }}.apk"
-
-          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$UNSIGNED" "$ALIGNED"
-          "$BUILD_TOOLS_DIR/apksigner" sign \
-            --ks release.jks \
-            --ks-pass "pass:$KEYSTORE_PASSWORD" \
-            --ks-key-alias "$KEY_ALIAS" \
-            --key-pass "pass:$KEY_PASSWORD" \
-            --out "$SIGNED" \
-            "$ALIGNED"
-          rm -f release.jks "$ALIGNED"
+          export KEYSTORE_FILE="$PWD/release.jks"
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          rm -f release.jks
+          cp app/build/outputs/apk/release/app-release.apk ../nanocalc-${{ github.ref_name }}.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
