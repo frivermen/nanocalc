@@ -1,8 +1,11 @@
-const CACHE_NAME = 'nanocalc-v1';
+const CACHE_NAME = 'nanocalc-v3';
 const ASSETS = [
   './',
   './index.html',
-  './sw.js'
+  './sw.js',
+  './manifest.json',
+  './icon.svg',
+  './icon-192.png'
 ];
 
 self.addEventListener('install', (event) => {

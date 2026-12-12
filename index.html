@@ -7,6 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Калькулятор</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon-192.png">
   <style>
     :root {
       --bg: #282828;
@@ -263,27 +266,6 @@
   </div>
   <script>
     (function setupPWA() {
-      const iconSvg = '<svg xmlns="http://w3.org" viewBox="0 0 512 512">' +
-        '<rect width="512" height="512" rx="110" fill="#282828"/>' +
-        '<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fe8019" font-family="sans-serif" font-size="260" font-weight="bold">÷×</text>' +
-        '</svg>';
-      const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(iconSvg)));
-
-      const manifest = {
-        name: 'Gruvbox Калькулятор',
-        short_name: 'Калькулятор',
-        start_url: '.',
-        display: 'standalone',
-        background_color: '#282828',
-        theme_color: '#282828',
-        icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }]
-      };
-
-      const link = document.createElement('link');
-      link.rel = 'manifest';
-      link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
-      document.head.appendChild(link);
-
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
