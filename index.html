@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#282828">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Калькулятор</title>
+  <style>
+    :root {
+      --bg: #282828;
+      --bg1: #3c3836;
+      --fg: #ebdbb2;
+      --fg0: #fbf1c7;
+      --orange: #fe8019;
+      --gray: #928374;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      background-color: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      max-width: 440px;
+      margin: 0 auto;
+      background-color: var(--bg);
+      border-left: 1px solid var(--bg1);
+      border-right: 1px solid var(--bg1);
+    }
+
+    .display-container {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding: 12px 20px 14px;
+      color: var(--fg);
+    }
+
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 10px;
+      user-select: text;
+      -webkit-user-select: text;
+      scrollbar-width: thin;
+      scrollbar-color: var(--bg1) transparent;
+    }
+
+    .history-list::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .history-list::-webkit-scrollbar-thumb {
+      background-color: var(--bg1);
+      border-radius: 2px;
+    }
+
+    .history-spacer {
+      margin-top: auto;
+    }
+
+    .history-item {
+      text-align: right;
+      padding: 6px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+
+    .history-item:hover {
+      background-color: rgba(60, 56, 54, 0.45);
+    }
+    .history-expr {
+      font-size: 1.05rem;
+      color: var(--gray);
+      word-break: break-all;
+    }
+
+    .history-res {
+      font-size: 1.45rem;
+      color: var(--fg);
+      font-weight: 400;
+    }
+
+    .expr-row {
+      border-top: 1px solid var(--bg1);
+      padding-top: 10px;
+      margin-bottom: 4px;
+      width: 100%;
+    }
+
+    .expr-input {
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--fg);
+      font-family: inherit;
+      font-size: 1.65rem;
+      font-weight: 300;
+      text-align: right;
+      caret-color: var(--orange);
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .expr-input::placeholder {
+      color: var(--gray);
+      opacity: 0.6;
+    }
+
+    .live-result {
+      font-size: 3.4rem;
+      font-weight: 300;
+      line-height: 1.1;
+      color: var(--fg);
+      width: 100%;
+      text-align: right;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      user-select: text;
+      -webkit-user-select: text;
+      min-height: 1.15em;
+    }
+
+    .live-result.muted {
+      color: var(--gray);
+    }
+
+    .keypad {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background-color: var(--bg1);
+      border-top: 1px solid var(--bg1);
+      width: 100%;
+      user-select: none;
+    }
+
+    button {
+      aspect-ratio: 4 / 3;
+      width: 100%;
+      background-color: var(--bg);
+      border: none;
+      font-size: 1.65rem;
+      font-weight: 400;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background-color 0.08s ease;
+    }
+
+    button:hover {
+      filter: brightness(1.1);
+    }
+
+    button:active {
+      background-color: var(--bg1);
+      filter: none;
+    }
+    .btn-main {
+      color: var(--fg);
+    }
+
+    .btn-top {
+      color: var(--fg0);
+    }
+
+    .btn-right {
+      color: var(--orange);
+      font-size: 1.9rem;
+    }
+
+    svg {
+      width: 26px;
+      height: 26px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="display-container">
+      <div class="history-list" id="historyList">
+        <div class="history-spacer" id="historySpacer"></div>
+      </div>
+
+      <div class="expr-row">
+        <input
+          type="text"
+          id="exprInput"
+          class="expr-input"
+          inputmode="none"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="0"
+          aria-label="Выражение"
+        />
+      </div>
+
+      <div class="live-result muted" id="liveResult">0</div>
+    </div>
+
+    <div class="keypad">
+      <button class="btn-top" id="clearBtn" data-action="clear-restore" aria-label="Очистить или восстановить">C</button>
+      <button class="btn-top" data-action="brackets">( )</button>
+      <button class="btn-top" data-action="percent">%</button>
+      <button class="btn-right" data-op="÷">÷</button>
+
+      <button class="btn-main" data-num="7">7</button>
+      <button class="btn-main" data-num="8">8</button>
+      <button class="btn-main" data-num="9">9</button>
+      <button class="btn-right" data-op="×">×</button>
+
+      <button class="btn-main" data-num="4">4</button>
+      <button class="btn-main" data-num="5">5</button>
+      <button class="btn-main" data-num="6">6</button>
+      <button class="btn-right" data-op="−">−</button>
+
+      <button class="btn-main" data-num="1">1</button>
+      <button class="btn-main" data-num="2">2</button>
+      <button class="btn-main" data-num="3">3</button>
+      <button class="btn-right" data-op="+">+</button>
+
+      <button class="btn-main" data-action="decimal">.</button>
+      <button class="btn-main" data-num="0">0</button>
+      <button class="btn-main" id="delBtn" data-action="backspace" aria-label="Удалить">
+        <svg viewBox="0 0 24 24">
+          <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path>
+          <line x1="18" y1="9" x2="12" y2="15"></line>
+          <line x1="12" y1="9" x2="18" y2="15"></line>
+        </svg>
+      </button>
+      <button class="btn-right" data-action="equals">=</button>
+    </div>
+  </div>
+  <script>
+    (function setupPWA() {
+      const iconSvg = '<svg xmlns="http://w3.org" viewBox="0 0 512 512">' +
+        '<rect width="512" height="512" rx="110" fill="#282828"/>' +
+        '<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#fe8019" font-family="sans-serif" font-size="260" font-weight="bold">÷×</text>' +
+        '</svg>';
+      const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(iconSvg)));
+
+      const manifest = {
+        name: 'Gruvbox Калькулятор',
+        short_name: 'Калькулятор',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#282828',
+        theme_color: '#282828',
+        icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }]
+      };
+
+      const link = document.createElement('link');
+      link.rel = 'manifest';
+      link.href = 'data:application/manifest+json;charset=utf-8,' + encodeURIComponent(JSON.stringify(manifest));
+      document.head.appendChild(link);
+
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        const swScript = `
+          const CACHE_NAME = 'gruvbox-calc-v1';
+          self.addEventListener('install', (e) => {
+            self.skipWaiting();
+            e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(['./'])));
+          });
+          self.addEventListener('activate', (e) => {
+            e.waitUntil(self.clients.claim());
+          });
+          self.addEventListener('fetch', (e) => {
+            e.respondWith(
+              caches.match(e.request).then((cached) => cached || fetch(e.request).then((resp) => {
+                const copy = resp.clone();
+                caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
+                return resp;
+              }).catch(() => cached))
+            );
+          });
+        `;
+        const blob = new Blob([swScript], { type: 'application/javascript' });
+        const swUrl = URL.createObjectURL(blob);
+        navigator.serviceWorker.register(swUrl).catch(() => {});
+      }
+    })();
+
+    const historyListEl = document.getElementById('historyList');
+    const exprInput = document.getElementById('exprInput');
+    const liveResultEl = document.getElementById('liveResult');
+    const clearBtn = document.getElementById('clearBtn');
+    const delBtn = document.getElementById('delBtn');
+
+    const STORAGE_KEY = 'gruvbox_calc_history_v1';
+    let history = [];
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) history = JSON.parse(saved);
+    } catch (e) {}
+
+    function saveHistory() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-100)));
+      } catch (e) {}
+    }
+    let savedSnapshot = null;
+
+    const restoreIcon = '<svg viewBox="0 0 24 24">' +
+      '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>' +
+      '<path d="M3 3v5h5"></path>' +
+      '</svg>';
+
+    function formatNumber(num) {
+      if (num === null || num === undefined || Number.isNaN(num)) return '';
+      if (!Number.isFinite(num)) return 'Ошибка';
+      const rounded = Math.round(num * 1e12) / 1e12;
+      const parts = String(rounded).split('.');
+      const formattedInt = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+      return parts[1] !== undefined ? formattedInt + '.' + parts[1] : formattedInt;
+    }
+
+    function normalizeSpacing(raw) {
+      let s = raw
+        .replace(/\*/g, '×')
+        .replace(/\//g, '÷')
+        .replace(/-/g, '−')
+        .replace(/,/g, '.');
+
+      s = s.replace(/\s*([+−×÷])\s*/g, ' $1 ');
+      s = s.replace(/^\s*−\s+/, '−');
+      s = s.replace(/\(\s*−\s+/g, '(−');
+      s = s.replace(/\s{2,}/g, ' ');
+      return s;
+    }
+
+    function evaluateExpression(expr) {
+      if (!expr || !expr.trim()) return { ok: true, value: 0, empty: true };
+
+      let jsExpr = expr
+        .replace(/\s+/g, '')
+        .replace(/×/g, '*')
+        .replace(/÷/g, '/')
+        .replace(/−/g, '-');
+
+      jsExpr = jsExpr.replace(/(\d+(?:\.\d+)?)([+-])(\d+(?:\.\d+)?)%/g, '($1$2($1*$3/100))');
+      jsExpr = jsExpr.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+
+      jsExpr = jsExpr.replace(/(\d)\(/g, '$1*(');
+      jsExpr = jsExpr.replace(/\)(\d|\()/g, ')*$1');
+
+      let cleanForPreview = jsExpr.replace(/[+\-*/.]+$/, '');
+      if (!cleanForPreview) return { ok: true, value: 0, empty: true };
+
+      const openCount = (cleanForPreview.match(/\(/g) || []).length;
+      const closeCount = (cleanForPreview.match(/\)/g) || []).length;
+      if (openCount > closeCount) {
+        cleanForPreview += ')'.repeat(openCount - closeCount);
+      }
+
+      if (!/^[0-9+\-*/().eE]+$/.test(cleanForPreview)) {
+        return { ok: false };
+      }
+
+      try {
+        const res = Function('"use strict"; return (' + cleanForPreview + ')')();
+        if (typeof res === 'number' && !Number.isNaN(res)) {
+          return { ok: true, value: res, empty: false };
+        }
+        return { ok: false };
+      } catch (e) {
+        return { ok: false };
+      }
+    }
+    function resetRestoreState() {
+      savedSnapshot = null;
+      updateClearButton();
+    }
+
+    function updateClearButton() {
+      if (savedSnapshot !== null) {
+        clearBtn.innerHTML = restoreIcon;
+        clearBtn.title = 'Восстановить';
+      } else {
+        clearBtn.textContent = 'C';
+        clearBtn.title = 'Очистить строку';
+      }
+    }
+
+    function adjustResultFontSize() {
+      const len = liveResultEl.textContent.length;
+      if (len > 14) liveResultEl.style.fontSize = '2.0rem';
+      else if (len > 10) liveResultEl.style.fontSize = '2.6rem';
+      else if (len > 8) liveResultEl.style.fontSize = '3.0rem';
+      else liveResultEl.style.fontSize = '3.4rem';
+    }
+
+    function recalculateLive() {
+      const res = evaluateExpression(exprInput.value);
+      if (res.empty) {
+        liveResultEl.textContent = '0';
+        liveResultEl.classList.add('muted');
+      } else if (res.ok) {
+        liveResultEl.textContent = formatNumber(res.value);
+        liveResultEl.classList.remove('muted');
+      } else {
+        liveResultEl.classList.add('muted');
+      }
+      adjustResultFontSize();
+      updateClearButton();
+    }
+
+    function insertAtCursor(text, isOperator) {
+      resetRestoreState();
+      const start = exprInput.selectionStart ?? exprInput.value.length;
+      const end = exprInput.selectionEnd ?? exprInput.value.length;
+      const val = exprInput.value;
+
+      let before = val.slice(0, start);
+      let after = val.slice(end);
+
+      if (isOperator) {
+        before = before.replace(/\s*[+−×÷]\s*$/, '');
+        after = after.replace(/^\s*[+−×÷]\s*/, '');
+        if (before.length === 0 && text !== '−') return;
+      }
+
+      const normalized = normalizeSpacing(before + text + after);
+      const prefixNormalized = normalizeSpacing(before + text);
+      let newPos = prefixNormalized.length;
+      if (isOperator && normalized[newPos] === ' ') newPos += 1;
+
+      exprInput.value = normalized;
+      exprInput.focus();
+      exprInput.setSelectionRange(newPos, newPos);
+      recalculateLive();
+    }
+
+    function deleteSingleChar() {
+      resetRestoreState();
+      const val = exprInput.value;
+      if (!val.length) return;
+
+      const start = exprInput.selectionStart ?? val.length;
+      const end = exprInput.selectionEnd ?? val.length;
+
+      if (start !== end) {
+        const nextVal = normalizeSpacing(val.slice(0, start) + val.slice(end));
+        exprInput.value = nextVal;
+        const pos = Math.min(start, nextVal.length);
+        exprInput.setSelectionRange(pos, pos);
+      } else if (start > 0) {
+        let delIndex = start - 1;
+        while (delIndex > 0 && val[delIndex] === ' ') delIndex--;
+        const beforeNormalized = normalizeSpacing(val.slice(0, delIndex));
+        const nextVal = normalizeSpacing(val.slice(0, delIndex) + val.slice(delIndex + 1));
+        exprInput.value = nextVal;
+        const newPos = Math.min(beforeNormalized.length, nextVal.length);
+        exprInput.setSelectionRange(newPos, newPos);
+      }
+      exprInput.focus();
+      recalculateLive();
+    }
+    function deleteLastTokenWithRestore() {
+      const val = exprInput.value;
+      if (!val.length) return;
+
+      const start = exprInput.selectionStart ?? val.length;
+      const end = exprInput.selectionEnd ?? val.length;
+      savedSnapshot = { text: val, start: start, end: end };
+
+      if (start !== end) {
+        const nextVal = normalizeSpacing(val.slice(0, start) + val.slice(end));
+        exprInput.value = nextVal;
+        const pos = Math.min(start, nextVal.length);
+        exprInput.setSelectionRange(pos, pos);
+      } else {
+        const before = val.slice(0, start);
+        const trimmedBefore = before.replace(/(?:−?[0-9.%]+|[+−×÷()]+)\s*$/, '');
+        const nextVal = normalizeSpacing(trimmedBefore + val.slice(end));
+        const newPos = Math.min(normalizeSpacing(trimmedBefore).length, nextVal.length);
+        exprInput.value = nextVal;
+        exprInput.setSelectionRange(newPos, newPos);
+      }
+      exprInput.focus();
+      recalculateLive();
+    }
+
+    function handleClearOrRestore() {
+      if (savedSnapshot !== null) {
+        exprInput.value = savedSnapshot.text;
+        exprInput.focus();
+        exprInput.setSelectionRange(savedSnapshot.start, savedSnapshot.end);
+        resetRestoreState();
+        recalculateLive();
+        return;
+      }
+      const val = exprInput.value;
+      if (!val.length) return;
+      savedSnapshot = {
+        text: val,
+        start: exprInput.selectionStart ?? val.length,
+        end: exprInput.selectionEnd ?? val.length
+      };
+      exprInput.value = '';
+      exprInput.focus();
+      recalculateLive();
+    }
+
+    function insertBrackets() {
+      const val = exprInput.value;
+      const start = exprInput.selectionStart ?? val.length;
+      const before = val.slice(0, start);
+      const openCount = (before.match(/\(/g) || []).length;
+      const closeCount = (before.match(/\)/g) || []).length;
+
+      if (openCount > closeCount && /[0-9)%]$/.test(before.trim())) {
+        insertAtCursor(')', false);
+      } else {
+        insertAtCursor('(', false);
+      }
+    }
+
+    function renderHistory() {
+      const spacer = document.getElementById('historySpacer');
+      historyListEl.innerHTML = '';
+      historyListEl.appendChild(spacer);
+
+      history.forEach(function(entry) {
+        const item = document.createElement('div');
+        item.className = 'history-item';
+        item.title = 'Нажмите, чтобы вставить результат';
+
+        const exprDiv = document.createElement('div');
+        exprDiv.className = 'history-expr';
+        exprDiv.textContent = entry.expr;
+
+        const resDiv = document.createElement('div');
+        resDiv.className = 'history-res';
+        resDiv.textContent = '= ' + entry.result;
+
+        item.addEventListener('click', function() {
+          const sel = window.getSelection();
+          if (sel && sel.toString().length > 0) return;
+          insertAtCursor(entry.result, false);
+        });
+
+        item.appendChild(exprDiv);
+        item.appendChild(resDiv);
+        historyListEl.appendChild(item);
+      });
+
+      historyListEl.scrollTop = historyListEl.scrollHeight;
+    }
+
+    function commitToHistory() {
+      resetRestoreState();
+      const raw = exprInput.value.trim();
+      if (!raw) return;
+
+      const res = evaluateExpression(raw);
+      if (!res.ok || res.empty) return;
+
+      history.push({ expr: raw, result: formatNumber(res.value) });
+      saveHistory();
+      renderHistory();
+
+      exprInput.value = '';
+      recalculateLive();
+    }
+
+    let delHoldTimer = null;
+    let delHoldTriggered = false;
+
+    delBtn.addEventListener('pointerdown', function(e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      delHoldTriggered = false;
+      delHoldTimer = setTimeout(function() {
+        delHoldTriggered = true;
+        deleteLastTokenWithRestore();
+      }, 300);
+    });
+
+    function cancelDelHold() {
+      if (delHoldTimer) {
+        clearTimeout(delHoldTimer);
+        delHoldTimer = null;
+      }
+    }
+
+    delBtn.addEventListener('pointerup', cancelDelHold);
+    delBtn.addEventListener('pointerleave', cancelDelHold);
+    delBtn.addEventListener('pointercancel', cancelDelHold);
+
+    document.querySelector('.keypad').addEventListener('click', function(e) {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+
+      if (btn.dataset.num !== undefined) insertAtCursor(btn.dataset.num, false);
+      else if (btn.dataset.op !== undefined) insertAtCursor(btn.dataset.op, true);
+      else if (btn.dataset.action === 'decimal') insertAtCursor('.', false);
+      else if (btn.dataset.action === 'brackets') insertBrackets();
+      else if (btn.dataset.action === 'percent') insertAtCursor('%', false);
+      else if (btn.dataset.action === 'clear-restore') handleClearOrRestore();
+      else if (btn.dataset.action === 'backspace') {
+        if (!delHoldTriggered) deleteSingleChar();
+        delHoldTriggered = false;
+      }
+      else if (btn.dataset.action === 'equals') commitToHistory();
+    });
+
+    exprInput.addEventListener('input', function() {
+      resetRestoreState();
+      const pos = exprInput.selectionStart ?? exprInput.value.length;
+      const before = exprInput.value.slice(0, pos);
+      const normalized = normalizeSpacing(exprInput.value);
+      const normBefore = normalizeSpacing(before);
+
+      exprInput.value = normalized;
+      const newPos = Math.min(normBefore.length, normalized.length);
+      exprInput.setSelectionRange(newPos, newPos);
+      recalculateLive();
+    });
+
+    exprInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        commitToHistory();
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        deleteSingleChar();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleClearOrRestore();
+      }
+    });
+
+    document.addEventListener('keydown', function(e) {
+      if (document.activeElement === exprInput) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if ((e.key >= '0' && e.key <= '9') || e.key === '(' || e.key === ')' || e.key === '%') {
+        e.preventDefault();
+        insertAtCursor(e.key, false);
+      } else if (e.key === '.' || e.key === ',') {
+        e.preventDefault();
+        insertAtCursor('.', false);
+      } else if (e.key === '+' || e.key === '-' || e.key === '*' || e.key === '/') {
+        e.preventDefault();
+        const map = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+        insertAtCursor(map[e.key], true);
+      } else if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        commitToHistory();
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        deleteSingleChar();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleClearOrRestore();
+      }
+    });
+
+    renderHistory();
+    recalculateLive();
+  </script>
+</body>
+</html>
