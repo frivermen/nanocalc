@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nanocalc-v4';
+const CACHE_NAME = 'nanocalc-v5';
 const ASSETS = [
   './',
   './index.html',
