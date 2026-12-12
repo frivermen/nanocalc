@@ -285,28 +285,7 @@
       document.head.appendChild(link);
 
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-        const swScript = `
-          const CACHE_NAME = 'gruvbox-calc-v1';
-          self.addEventListener('install', (e) => {
-            self.skipWaiting();
-            e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(['./'])));
-          });
-          self.addEventListener('activate', (e) => {
-            e.waitUntil(self.clients.claim());
-          });
-          self.addEventListener('fetch', (e) => {
-            e.respondWith(
-              caches.match(e.request).then((cached) => cached || fetch(e.request).then((resp) => {
-                const copy = resp.clone();
-                caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
-                return resp;
-              }).catch(() => cached))
-            );
-          });
-        `;
-        const blob = new Blob([swScript], { type: 'application/javascript' });
-        const swUrl = URL.createObjectURL(blob);
-        navigator.serviceWorker.register(swUrl).catch(() => {});
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
     })();
 
