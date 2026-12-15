@@ -587,89 +587,147 @@
       history.push({ expr: raw, result: formatNumber(res.value) });
       saveHistory();
   
-    // --- Мягкое магнитное выравнивание истории после полной остановки инерции ---
+    // --- Устойчивое магнитное выравнивание истории после полной остановки ---
     let historyScrollTimer = null;
     let isHistoryTouching = false;
-    let isAutoSnapping = false;
+    let snapAnimId = null;
+
+    function cancelSnapAnimation() {
+      if (snapAnimId !== null) {
+        cancelAnimationFrame(snapAnimId);
+        snapAnimId = null;
+      }
+    }
+
+    function smoothScrollHistoryTo(targetTop, duration = 180) {
+      cancelSnapAnimation();
+      const startTop = historyListEl.scrollTop;
+      const diff = targetTop - startTop;
+      if (Math.abs(diff) < 1) return;
+
+      const startTime = performance.now();
+      function step(now) {
+        if (isHistoryTouching) {
+          snapAnimId = null;
+          return;
+        }
+        const elapsed = now - startTime;
+        const progress = Math.min(elapsed / duration, 1);
+        const ease = 1 - Math.pow(1 - progress, 3);
+        historyListEl.scrollTop = startTop + diff * ease;
+
+        if (progress < 1) {
+          snapAnimId = requestAnimationFrame(step);
+        } else {
+          snapAnimId = null;
+        }
+      }
+      snapAnimId = requestAnimationFrame(step);
+    }
 
     function snapHistoryToNearestItem() {
-      if (isHistoryTouching) return;
+      if (isHistoryTouching || snapAnimId !== null) return;
       const items = historyListEl.querySelectorAll('.history-item');
       if (!items.length) return;
 
+      const style = getComputedStyle(historyListEl);
+      const padBottom = parseFloat(style.paddingBottom) || 0;
       const listRect = historyListEl.getBoundingClientRect();
+      const snapLine = listRect.bottom - padBottom;
+
       const currentScroll = historyListEl.scrollTop;
       const maxScroll = historyListEl.scrollHeight - historyListEl.clientHeight;
+      if (maxScroll <= 2) return;
 
-      if (currentScroll <= 2 || currentScroll >= maxScroll - 2) return;
-
-      // Ищем плашку, пересекающую нижний край области истории
       let targetDelta = 0;
       for (let i = 0; i < items.length; i++) {
         const rect = items[i].getBoundingClientRect();
-        if (rect.top < listRect.bottom && rect.bottom > listRect.bottom) {
-          const visibleHeight = listRect.bottom - rect.top;
+        if (rect.top < snapLine && rect.bottom > snapLine) {
+          const visibleHeight = snapLine - rect.top;
           const halfHeight = rect.height / 2;
 
           if (visibleHeight >= halfHeight) {
-            // Видно >= 50% плашки -> дотягиваем вверх, чтобы показать её целиком
-            targetDelta = rect.bottom - listRect.bottom;
+            targetDelta = rect.bottom - snapLine;
           } else {
-            // Видно < 50% плашки -> опускаем вниз, чтобы выровнять по предыдущей плашке
             if (i > 0) {
               const prevRect = items[i - 1].getBoundingClientRect();
-              targetDelta = prevRect.bottom - listRect.bottom;
+              targetDelta = prevRect.bottom - snapLine;
             } else {
-              targetDelta = rect.top - listRect.top;
+              targetDelta = rect.top - snapLine;
             }
           }
           break;
         }
       }
 
-      if (Math.abs(targetDelta) > 1.5) {
-        isAutoSnapping = true;
-        historyListEl.scrollTo({
-          top: currentScroll + targetDelta,
-          behavior: 'smooth'
-        });
-        setTimeout(() => { isAutoSnapping = false; }, 350);
+      if (Math.abs(targetDelta) >= 1.5) {
+        const targetTop = Math.max(0, Math.min(maxScroll, currentScroll + targetDelta));
+        smoothScrollHistoryTo(targetTop, 180);
       }
     }
 
     function scheduleHistorySnap() {
       if (historyScrollTimer) clearTimeout(historyScrollTimer);
-      if (isHistoryTouching || isAutoSnapping) return;
-      // Ждём 140мс тишины после последнего тика инерции скролла
-      historyScrollTimer = setTimeout(snapHistoryToNearestItem, 140);
+      if (isHistoryTouching || snapAnimId !== null) return;
+      historyScrollTimer = setTimeout(() => {
+        const pos1 = historyListEl.scrollTop;
+        requestAnimationFrame(() => {
+          if (!isHistoryTouching && Math.abs(historyListEl.scrollTop - pos1) < 0.5) {
+            snapHistoryToNearestItem();
+          } else {
+            scheduleHistorySnap();
+          }
+        });
+      }, 200);
     }
 
-    historyListEl.addEventListener('pointerdown', () => {
+    historyListEl.addEventListener('touchstart', () => {
       isHistoryTouching = true;
-      isAutoSnapping = false;
+      cancelSnapAnimation();
       if (historyScrollTimer) clearTimeout(historyScrollTimer);
     }, { passive: true });
 
-    window.addEventListener('pointerup', () => {
+    window.addEventListener('touchend', () => {
       if (isHistoryTouching) {
         isHistoryTouching = false;
         scheduleHistorySnap();
       }
     }, { passive: true });
 
-    window.addEventListener('pointercancel', () => {
+    window.addEventListener('touchcancel', () => {
       if (isHistoryTouching) {
         isHistoryTouching = false;
         scheduleHistorySnap();
       }
     }, { passive: true });
+
+    historyListEl.addEventListener('mousedown', () => {
+      isHistoryTouching = true;
+      cancelSnapAnimation();
+      if (historyScrollTimer) clearTimeout(historyScrollTimer);
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (isHistoryTouching) {
+        isHistoryTouching = false;
+        scheduleHistorySnap();
+      }
+    });
 
     historyListEl.addEventListener('scroll', () => {
-      if (!isAutoSnapping) {
+      if (!isHistoryTouching && snapAnimId === null) {
         scheduleHistorySnap();
       }
     }, { passive: true });
 
+    if ('onscrollend' in window) {
+      historyListEl.addEventListener('scrollend', () => {
+        if (!isHistoryTouching && snapAnimId === null) {
+          if (historyScrollTimer) clearTimeout(historyScrollTimer);
+          snapHistoryToNearestItem();
+        }
+      }, { passive: true });
+    }
     renderHistory();
 
       exprInput.value = '';
