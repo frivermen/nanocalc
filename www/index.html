@@ -40,20 +40,17 @@
       overscroll-behavior: none;
     }
 
-    .app {
+        .app {
       position: fixed;
-      top: 0;
-      left: 0;
-      right: 0;
-      height: var(--app-height, 100%);
+      inset: 0;
       display: flex;
       flex-direction: column;
       max-width: 440px;
       margin: 0 auto;
       background-color: var(--bg);
       padding-bottom: env(safe-area-inset-bottom);
-      border-left: 1px solid var(--bg2);
-      border-right: 1px solid var(--bg2);
+      border-left: 1px solid var(--bg1);
+      border-right: 1px solid var(--bg1);
     }
 
     .display-container {
@@ -97,8 +94,10 @@
       transition: background-color 0.12s ease;
     }
 
-    .history-item:hover {
-      background-color: rgba(60, 56, 54, 0.45);
+    @media (hover: hover) and (pointer: fine) {
+      .history-item:hover {
+        background-color: rgba(60, 56, 54, 0.45);
+      }
     }
     .history-expr {
       font-size: 1.05rem;
@@ -189,8 +188,10 @@
       touch-action: manipulation;
     }
 
-    button:hover {
-      filter: brightness(1.1);
+    @media (hover: hover) and (pointer: fine) {
+      button:hover {
+        filter: brightness(1.1);
+      }
     }
 
     button:active {
@@ -223,6 +224,7 @@
 </head>
 <body>
   <div class="app">
+    <div class="version-badge" id="versionBadge"></div>
     <div class="display-container">
       <div class="history-list" id="historyList">
         <div class="history-spacer" id="historySpacer"></div>
@@ -574,6 +576,7 @@
       });
 
       historyListEl.scrollTop = historyListEl.scrollHeight;
+      requestAnimationFrame(() => { historyListEl.scrollTop = historyListEl.scrollHeight; });
     }
 
     function commitToHistory() {
@@ -587,7 +590,7 @@
       history.push({ expr: raw, result: formatNumber(res.value) });
       saveHistory();
   
-    // --- Устойчивое магнитное выравнивание истории после полной остановки ---
+    // --- Точное магнитное выравнивание истории (с учётом gap и инерции iOS) ---
     let historyScrollTimer = null;
     let isHistoryTouching = false;
     let snapAnimId = null;
@@ -611,8 +614,7 @@
           snapAnimId = null;
           return;
         }
-        const elapsed = now - startTime;
-        const progress = Math.min(elapsed / duration, 1);
+        const progress = Math.min((now - startTime) / duration, 1);
         const ease = 1 - Math.pow(1 - progress, 3);
         historyListEl.scrollTop = startTop + diff * ease;
 
@@ -632,6 +634,7 @@
 
       const style = getComputedStyle(historyListEl);
       const padBottom = parseFloat(style.paddingBottom) || 0;
+      const gap = parseFloat(style.rowGap || style.gap) || 0;
       const listRect = historyListEl.getBoundingClientRect();
       const snapLine = listRect.bottom - padBottom;
 
@@ -639,24 +642,32 @@
       const maxScroll = historyListEl.scrollHeight - historyListEl.clientHeight;
       if (maxScroll <= 2) return;
 
-      let targetDelta = 0;
+      // Находим последнюю плашку, чей верхний край выше линии обрезки (учитывая gap)
+      let borderIdx = -1;
       for (let i = 0; i < items.length; i++) {
         const rect = items[i].getBoundingClientRect();
-        if (rect.top < snapLine && rect.bottom > snapLine) {
-          const visibleHeight = snapLine - rect.top;
-          const halfHeight = rect.height / 2;
-
-          if (visibleHeight >= halfHeight) {
-            targetDelta = rect.bottom - snapLine;
-          } else {
-            if (i > 0) {
-              const prevRect = items[i - 1].getBoundingClientRect();
-              targetDelta = prevRect.bottom - snapLine;
-            } else {
-              targetDelta = rect.top - snapLine;
-            }
-          }
+        if (rect.top < snapLine && rect.bottom + gap >= snapLine) {
+          borderIdx = i;
           break;
+        }
+      }
+      if (borderIdx === -1) return;
+
+      const rect = items[borderIdx].getBoundingClientRect();
+      const fullSpan = rect.height + gap;
+      const visibleSpan = Math.max(0, Math.min(fullSpan, snapLine - rect.top));
+
+      let targetDelta = 0;
+      if (visibleSpan >= fullSpan / 2) {
+        // Показано >= 50% плашки -> дотягиваем вверх, чтобы плашка встала целиком
+        targetDelta = rect.bottom - snapLine;
+      } else {
+        // Показано < 50% плашки -> опускаем вниз до края предыдущей плашки
+        if (borderIdx > 0) {
+          const prevRect = items[borderIdx - 1].getBoundingClientRect();
+          targetDelta = prevRect.bottom - snapLine;
+        } else {
+          targetDelta = rect.top - snapLine;
         }
       }
 
@@ -678,7 +689,7 @@
             scheduleHistorySnap();
           }
         });
-      }, 200);
+      }, 180);
     }
 
     historyListEl.addEventListener('touchstart', () => {
@@ -687,19 +698,19 @@
       if (historyScrollTimer) clearTimeout(historyScrollTimer);
     }, { passive: true });
 
-    window.addEventListener('touchend', () => {
+    document.addEventListener('touchend', () => {
       if (isHistoryTouching) {
         isHistoryTouching = false;
         scheduleHistorySnap();
       }
-    }, { passive: true });
+    }, { passive: true, capture: true });
 
-    window.addEventListener('touchcancel', () => {
+    document.addEventListener('touchcancel', () => {
       if (isHistoryTouching) {
         isHistoryTouching = false;
         scheduleHistorySnap();
       }
-    }, { passive: true });
+    }, { passive: true, capture: true });
 
     historyListEl.addEventListener('mousedown', () => {
       isHistoryTouching = true;
@@ -720,14 +731,31 @@
       }
     }, { passive: true });
 
-    if ('onscrollend' in window) {
-      historyListEl.addEventListener('scrollend', () => {
-        if (!isHistoryTouching && snapAnimId === null) {
-          if (historyScrollTimer) clearTimeout(historyScrollTimer);
-          snapHistoryToNearestItem();
-        }
-      }, { passive: true });
-    }
+    // --- Показ версии из Service Worker на 3 секунды при холодном запуске ---
+    (function showWorkerVersion() {
+      const badge = document.getElementById('versionBadge');
+      if (!badge) return;
+
+      function displayVersion(ver) {
+        if (!ver) return;
+        badge.textContent = ver;
+        setTimeout(() => {
+          badge.classList.add('hide');
+          setTimeout(() => badge.remove(), 450);
+        }, 3000);
+      }
+
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.ready.then((reg) => {
+          const worker = reg.active || reg.waiting || reg.installing;
+          if (!worker) return;
+          const channel = new MessageChannel();
+          channel.port1.onmessage = (e) => displayVersion(e.data);
+          worker.postMessage('GET_VERSION', [channel.port2]);
+        }).catch(() => {});
+      }
+    })();
+
     renderHistory();
 
       exprInput.value = '';
@@ -842,6 +870,7 @@
 
     renderHistory();
     recalculateLive();
+    setTimeout(() => { historyListEl.scrollTop = historyListEl.scrollHeight; }, 60);
   </script>
 </body>
 </html>

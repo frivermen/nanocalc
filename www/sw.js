@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nanocalc-v8';
+const CACHE_NAME = 'nanocalc-v10';
 const ASSETS = [
   './',
   './index.html',
@@ -43,4 +43,10 @@ self.addEventListener('fetch', (event) => {
       return cached || networkFetch;
     })
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'GET_VERSION' && event.ports && event.ports[0]) {
+    event.ports[0].postMessage(CACHE_NAME);
+  }
 });
