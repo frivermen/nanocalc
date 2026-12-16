@@ -731,31 +731,152 @@
       }
     }, { passive: true });
 
-    // --- Показ версии из Service Worker на 3 секунды при холодном запуске ---
-    (function showWorkerVersion() {
+    // --- Постоянный вывод версии (v12) цветом bg2 ---
+    (function showAppVersion() {
       const badge = document.getElementById('versionBadge');
       if (!badge) return;
+      badge.textContent = 'v12';
 
-      function displayVersion(ver) {
-        if (!ver) return;
-        badge.textContent = ver;
-        setTimeout(() => {
-          badge.classList.add('hide');
-          setTimeout(() => badge.remove(), 450);
-        }, 3000);
-      }
-
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.ready.then((reg) => {
-          const worker = reg.active || reg.waiting || reg.installing;
-          if (!worker) return;
-          const channel = new MessageChannel();
-          channel.port1.onmessage = (e) => displayVersion(e.data);
-          worker.postMessage('GET_VERSION', [channel.port2]);
-        }).catch(() => {});
+      if (location.protocol.startsWith('http')) {
+        fetch('./sw.js', { cache: 'no-store' })
+          .then((r) => r.text())
+          .then((txt) => {
+            const m = txt.match(/nanocalc-(v\d+)/);
+            if (m && m[1]) badge.textContent = m[1];
+          })
+          .catch(() => {});
       }
     })();
 
+    // --- Магнитное выравнивание истории (ПК + смартфоны, без поломки инерции) ---
+    let historyScrollTimer = null;
+    let isHistoryTouching = false;
+    let snapAnimId = null;
+
+    function cancelSnapAnimation() {
+      if (snapAnimId !== null) {
+        cancelAnimationFrame(snapAnimId);
+        snapAnimId = null;
+      }
+    }
+
+    function smoothScrollHistoryTo(targetTop, duration = 180) {
+      cancelSnapAnimation();
+      const startTop = historyListEl.scrollTop;
+      const diff = targetTop - startTop;
+      if (Math.abs(diff) < 1) return;
+
+      let startTime = null;
+      function step(now) {
+        if (isHistoryTouching) {
+          snapAnimId = null;
+          return;
+        }
+        if (startTime === null) startTime = now;
+        const progress = Math.min(Math.max((now - startTime) / duration, 0), 1);
+        const ease = 1 - Math.pow(1 - progress, 3);
+        historyListEl.scrollTop = startTop + diff * ease;
+
+        if (progress < 1) {
+          snapAnimId = requestAnimationFrame(step);
+        } else {
+          historyListEl.scrollTop = targetTop;
+          snapAnimId = null;
+        }
+      }
+      snapAnimId = requestAnimationFrame(step);
+    }
+
+    function snapHistoryToNearestItem() {
+      if (isHistoryTouching || snapAnimId !== null) return;
+      const items = historyListEl.querySelectorAll('.history-item');
+      if (!items.length) return;
+
+      const style = getComputedStyle(historyListEl);
+      const padBottom = parseFloat(style.paddingBottom) || 0;
+      const gap = parseFloat(style.rowGap || style.gap) || 0;
+      const listRect = historyListEl.getBoundingClientRect();
+      const snapLine = listRect.bottom - padBottom;
+
+      const currentScroll = historyListEl.scrollTop;
+      const maxScroll = historyListEl.scrollHeight - historyListEl.clientHeight;
+      if (maxScroll <= 2) return;
+
+      let borderIdx = -1;
+      for (let i = 0; i < items.length; i++) {
+        const rect = items[i].getBoundingClientRect();
+        if (rect.top < snapLine && rect.bottom + gap >= snapLine) {
+          borderIdx = i;
+          break;
+        }
+      }
+      if (borderIdx === -1) return;
+
+      const rect = items[borderIdx].getBoundingClientRect();
+      const fullSpan = rect.height + gap;
+      const visibleSpan = Math.max(0, Math.min(fullSpan, snapLine - rect.top));
+
+      let targetDelta = 0;
+      if (visibleSpan >= fullSpan / 2) {
+        targetDelta = rect.bottom - snapLine;
+      } else if (borderIdx > 0) {
+        const prevRect = items[borderIdx - 1].getBoundingClientRect();
+        targetDelta = prevRect.bottom - snapLine;
+      } else {
+        targetDelta = rect.top - snapLine;
+      }
+
+      if (Math.abs(targetDelta) >= 1.5) {
+        const targetTop = Math.max(0, Math.min(maxScroll, currentScroll + targetDelta));
+        smoothScrollHistoryTo(targetTop, 180);
+      }
+    }
+
+    function scheduleHistorySnap() {
+      if (historyScrollTimer) clearTimeout(historyScrollTimer);
+      if (isHistoryTouching || snapAnimId !== null) return;
+      historyScrollTimer = setTimeout(() => {
+        const pos1 = historyListEl.scrollTop;
+        requestAnimationFrame(() => {
+          if (!isHistoryTouching && Math.abs(historyListEl.scrollTop - pos1) < 0.5) {
+            snapHistoryToNearestItem();
+          } else {
+            scheduleHistorySnap();
+          }
+        });
+      }, 160);
+    }
+
+    historyListEl.addEventListener('touchstart', () => {
+      isHistoryTouching = true;
+      cancelSnapAnimation();
+      if (historyScrollTimer) clearTimeout(historyScrollTimer);
+    }, { passive: true });
+
+    document.addEventListener('touchend', () => {
+      if (isHistoryTouching) {
+        isHistoryTouching = false;
+        scheduleHistorySnap();
+      }
+    }, { passive: true, capture: true });
+
+    document.addEventListener('touchcancel', () => {
+      if (isHistoryTouching) {
+        isHistoryTouching = false;
+        scheduleHistorySnap();
+      }
+    }, { passive: true, capture: true });
+
+    historyListEl.addEventListener('wheel', () => {
+      cancelSnapAnimation();
+      scheduleHistorySnap();
+    }, { passive: true });
+
+    historyListEl.addEventListener('scroll', () => {
+      if (!isHistoryTouching && snapAnimId === null) {
+        scheduleHistorySnap();
+      }
+    }, { passive: true });
     renderHistory();
 
       exprInput.value = '';
