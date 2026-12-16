@@ -220,6 +220,18 @@
       stroke-linecap: round;
       stroke-linejoin: round;
     }
+      .version-badge {
+      position: absolute;
+      top: calc(8px + env(safe-area-inset-top));
+      left: 16px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--bg2);
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+      z-index: 20;
+    }
   </style>
 </head>
 <body>
@@ -291,6 +303,9 @@
     const liveResultEl = document.getElementById('liveResult');
     const clearBtn = document.getElementById('clearBtn');
     const delBtn = document.getElementById('delBtn');
+    const badgeEl = document.getElementById('versionBadge');
+
+    if (badgeEl) badgeEl.textContent = 'v13';
 
     const STORAGE_KEY = 'gruvbox_calc_history_v1';
     let history = [];
@@ -304,12 +319,43 @@
         localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-100)));
       } catch (e) {}
     }
+
     let savedSnapshot = null;
 
     const restoreIcon = '<svg viewBox="0 0 24 24">' +
       '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>' +
       '<path d="M3 3v5h5"></path>' +
       '</svg>';
+
+    const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+
+    function safeFocusInput(posStart, posEnd) {
+      if (!isTouchDevice) {
+        exprInput.focus();
+        if (posStart !== undefined) exprInput.setSelectionRange(posStart, posEnd ?? posStart);
+      } else if (document.activeElement === exprInput && posStart !== undefined) {
+        exprInput.setSelectionRange(posStart, posEnd ?? posStart);
+      }
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+    }
+
+    function syncViewportHeight() {
+      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+      document.documentElement.style.setProperty('--app-height', vh + 'px');
+      if (window.scrollY !== 0 || window.scrollX !== 0) {
+        window.scrollTo(0, 0);
+      }
+    }
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+      window.visualViewport.addEventListener('scroll', syncViewportHeight);
+    }
+    window.addEventListener('resize', syncViewportHeight);
+    window.addEventListener('pageshow', syncViewportHeight);
+    window.addEventListener('orientationchange', () => setTimeout(syncViewportHeight, 150));
+    syncViewportHeight();
 
     function formatNumber(num) {
       if (num === null || num === undefined || Number.isNaN(num)) return '';
@@ -372,6 +418,7 @@
         return { ok: false };
       }
     }
+
     function resetRestoreState() {
       savedSnapshot = null;
       updateClearButton();
@@ -410,33 +457,6 @@
       updateClearButton();
     }
 
-    const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-    function safeFocusInput(posStart, posEnd) {
-      if (!isTouchDevice) {
-        exprInput.focus();
-        if (posStart !== undefined) exprInput.setSelectionRange(posStart, posEnd ?? posStart);
-      } else if (document.activeElement === exprInput && posStart !== undefined) {
-        exprInput.setSelectionRange(posStart, posEnd ?? posStart);
-      }
-      window.scrollTo(0, 0);
-    }
-
-    function syncViewportHeight() {
-      const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
-      document.documentElement.style.setProperty('--app-height', vh + 'px');
-      if (window.scrollY !== 0 || window.scrollX !== 0) {
-        window.scrollTo(0, 0);
-      }
-    }
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', syncViewportHeight);
-      window.visualViewport.addEventListener('scroll', syncViewportHeight);
-    }
-    window.addEventListener('resize', syncViewportHeight);
-    window.addEventListener('pageshow', syncViewportHeight);
-    window.addEventListener('orientationchange', () => setTimeout(syncViewportHeight, 150));
-    syncViewportHeight();
-
     function insertAtCursor(text, isOperator) {
       resetRestoreState();
       const start = exprInput.selectionStart ?? exprInput.value.length;
@@ -474,7 +494,7 @@
         const nextVal = normalizeSpacing(val.slice(0, start) + val.slice(end));
         exprInput.value = nextVal;
         const pos = Math.min(start, nextVal.length);
-        exprInput.setSelectionRange(pos, pos);
+        safeFocusInput(pos, pos);
       } else if (start > 0) {
         let delIndex = start - 1;
         while (delIndex > 0 && val[delIndex] === ' ') delIndex--;
@@ -482,11 +502,11 @@
         const nextVal = normalizeSpacing(val.slice(0, delIndex) + val.slice(delIndex + 1));
         exprInput.value = nextVal;
         const newPos = Math.min(beforeNormalized.length, nextVal.length);
-        exprInput.setSelectionRange(newPos, newPos);
+        safeFocusInput(newPos, newPos);
       }
-      safeFocusInput();
       recalculateLive();
     }
+
     function deleteLastTokenWithRestore() {
       const val = exprInput.value;
       if (!val.length) return;
@@ -499,16 +519,15 @@
         const nextVal = normalizeSpacing(val.slice(0, start) + val.slice(end));
         exprInput.value = nextVal;
         const pos = Math.min(start, nextVal.length);
-        exprInput.setSelectionRange(pos, pos);
+        safeFocusInput(pos, pos);
       } else {
         const before = val.slice(0, start);
         const trimmedBefore = before.replace(/(?:−?[0-9.%]+|[+−×÷()]+)\s*$/, '');
         const nextVal = normalizeSpacing(trimmedBefore + val.slice(end));
         const newPos = Math.min(normalizeSpacing(trimmedBefore).length, nextVal.length);
         exprInput.value = nextVal;
-        exprInput.setSelectionRange(newPos, newPos);
+        safeFocusInput(newPos, newPos);
       }
-      safeFocusInput();
       recalculateLive();
     }
 
@@ -528,7 +547,7 @@
         end: exprInput.selectionEnd ?? val.length
       };
       exprInput.value = '';
-      safeFocusInput();
+      safeFocusInput(0, 0);
       recalculateLive();
     }
 
@@ -576,7 +595,9 @@
       });
 
       historyListEl.scrollTop = historyListEl.scrollHeight;
-      requestAnimationFrame(() => { historyListEl.scrollTop = historyListEl.scrollHeight; });
+      requestAnimationFrame(() => {
+        historyListEl.scrollTop = historyListEl.scrollHeight;
+      });
     }
 
     function commitToHistory() {
@@ -589,166 +610,118 @@
 
       history.push({ expr: raw, result: formatNumber(res.value) });
       saveHistory();
-  
-    // --- Точное магнитное выравнивание истории (с учётом gap и инерции iOS) ---
-    let historyScrollTimer = null;
-    let isHistoryTouching = false;
-    let snapAnimId = null;
+      renderHistory();
 
-    function cancelSnapAnimation() {
-      if (snapAnimId !== null) {
-        cancelAnimationFrame(snapAnimId);
-        snapAnimId = null;
-      }
+      exprInput.value = '';
+      recalculateLive();
     }
 
-    function smoothScrollHistoryTo(targetTop, duration = 180) {
-      cancelSnapAnimation();
-      const startTop = historyListEl.scrollTop;
-      const diff = targetTop - startTop;
-      if (Math.abs(diff) < 1) return;
+    let delHoldTimer = null;
+    let delHoldTriggered = false;
 
-      const startTime = performance.now();
-      function step(now) {
-        if (isHistoryTouching) {
-          snapAnimId = null;
-          return;
-        }
-        const progress = Math.min((now - startTime) / duration, 1);
-        const ease = 1 - Math.pow(1 - progress, 3);
-        historyListEl.scrollTop = startTop + diff * ease;
-
-        if (progress < 1) {
-          snapAnimId = requestAnimationFrame(step);
-        } else {
-          snapAnimId = null;
-        }
-      }
-      snapAnimId = requestAnimationFrame(step);
-    }
-
-    function snapHistoryToNearestItem() {
-      if (isHistoryTouching || snapAnimId !== null) return;
-      const items = historyListEl.querySelectorAll('.history-item');
-      if (!items.length) return;
-
-      const style = getComputedStyle(historyListEl);
-      const padBottom = parseFloat(style.paddingBottom) || 0;
-      const gap = parseFloat(style.rowGap || style.gap) || 0;
-      const listRect = historyListEl.getBoundingClientRect();
-      const snapLine = listRect.bottom - padBottom;
-
-      const currentScroll = historyListEl.scrollTop;
-      const maxScroll = historyListEl.scrollHeight - historyListEl.clientHeight;
-      if (maxScroll <= 2) return;
-
-      // Находим последнюю плашку, чей верхний край выше линии обрезки (учитывая gap)
-      let borderIdx = -1;
-      for (let i = 0; i < items.length; i++) {
-        const rect = items[i].getBoundingClientRect();
-        if (rect.top < snapLine && rect.bottom + gap >= snapLine) {
-          borderIdx = i;
-          break;
-        }
-      }
-      if (borderIdx === -1) return;
-
-      const rect = items[borderIdx].getBoundingClientRect();
-      const fullSpan = rect.height + gap;
-      const visibleSpan = Math.max(0, Math.min(fullSpan, snapLine - rect.top));
-
-      let targetDelta = 0;
-      if (visibleSpan >= fullSpan / 2) {
-        // Показано >= 50% плашки -> дотягиваем вверх, чтобы плашка встала целиком
-        targetDelta = rect.bottom - snapLine;
-      } else {
-        // Показано < 50% плашки -> опускаем вниз до края предыдущей плашки
-        if (borderIdx > 0) {
-          const prevRect = items[borderIdx - 1].getBoundingClientRect();
-          targetDelta = prevRect.bottom - snapLine;
-        } else {
-          targetDelta = rect.top - snapLine;
-        }
-      }
-
-      if (Math.abs(targetDelta) >= 1.5) {
-        const targetTop = Math.max(0, Math.min(maxScroll, currentScroll + targetDelta));
-        smoothScrollHistoryTo(targetTop, 180);
-      }
-    }
-
-    function scheduleHistorySnap() {
-      if (historyScrollTimer) clearTimeout(historyScrollTimer);
-      if (isHistoryTouching || snapAnimId !== null) return;
-      historyScrollTimer = setTimeout(() => {
-        const pos1 = historyListEl.scrollTop;
-        requestAnimationFrame(() => {
-          if (!isHistoryTouching && Math.abs(historyListEl.scrollTop - pos1) < 0.5) {
-            snapHistoryToNearestItem();
-          } else {
-            scheduleHistorySnap();
-          }
-        });
-      }, 180);
-    }
-
-    historyListEl.addEventListener('touchstart', () => {
-      isHistoryTouching = true;
-      cancelSnapAnimation();
-      if (historyScrollTimer) clearTimeout(historyScrollTimer);
-    }, { passive: true });
-
-    document.addEventListener('touchend', () => {
-      if (isHistoryTouching) {
-        isHistoryTouching = false;
-        scheduleHistorySnap();
-      }
-    }, { passive: true, capture: true });
-
-    document.addEventListener('touchcancel', () => {
-      if (isHistoryTouching) {
-        isHistoryTouching = false;
-        scheduleHistorySnap();
-      }
-    }, { passive: true, capture: true });
-
-    historyListEl.addEventListener('mousedown', () => {
-      isHistoryTouching = true;
-      cancelSnapAnimation();
-      if (historyScrollTimer) clearTimeout(historyScrollTimer);
+    delBtn.addEventListener('pointerdown', function(e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      delHoldTriggered = false;
+      delHoldTimer = setTimeout(function() {
+        delHoldTriggered = true;
+        deleteLastTokenWithRestore();
+      }, 300);
     });
 
-    window.addEventListener('mouseup', () => {
-      if (isHistoryTouching) {
-        isHistoryTouching = false;
-        scheduleHistorySnap();
+    function cancelDelHold() {
+      if (delHoldTimer) {
+        clearTimeout(delHoldTimer);
+        delHoldTimer = null;
+      }
+    }
+
+    delBtn.addEventListener('pointerup', cancelDelHold);
+    delBtn.addEventListener('pointerleave', cancelDelHold);
+    delBtn.addEventListener('pointercancel', cancelDelHold);
+
+    const keypadEl = document.querySelector('.keypad');
+    keypadEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    keypadEl.addEventListener('pointerdown', function(e) {
+      if (e.button !== undefined && e.button !== 0) return;
+      const btn = e.target.closest('button');
+      if (!btn || btn.dataset.action === 'backspace') return;
+
+      e.preventDefault();
+      if (document.activeElement === exprInput && isTouchDevice) {
+        exprInput.blur();
+      }
+
+      if (btn.dataset.num !== undefined) insertAtCursor(btn.dataset.num, false);
+      else if (btn.dataset.op !== undefined) insertAtCursor(btn.dataset.op, true);
+      else if (btn.dataset.action === 'decimal') insertAtCursor('.', false);
+      else if (btn.dataset.action === 'brackets') insertBrackets();
+      else if (btn.dataset.action === 'percent') insertAtCursor('%', false);
+      else if (btn.dataset.action === 'clear-restore') handleClearOrRestore();
+      else if (btn.dataset.action === 'equals') commitToHistory();
+      syncViewportHeight();
+    });
+
+    keypadEl.addEventListener('click', function(e) {
+      const btn = e.target.closest('button');
+      if (!btn || btn.dataset.action !== 'backspace') return;
+      if (!delHoldTriggered) deleteSingleChar();
+      delHoldTriggered = false;
+      syncViewportHeight();
+    });
+
+    exprInput.addEventListener('input', function() {
+      resetRestoreState();
+      const pos = exprInput.selectionStart ?? exprInput.value.length;
+      const before = exprInput.value.slice(0, pos);
+      const normalized = normalizeSpacing(exprInput.value);
+      const normBefore = normalizeSpacing(before);
+
+      exprInput.value = normalized;
+      const newPos = Math.min(normBefore.length, normalized.length);
+      exprInput.setSelectionRange(newPos, newPos);
+      recalculateLive();
+    });
+
+    exprInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        commitToHistory();
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        deleteSingleChar();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleClearOrRestore();
       }
     });
 
-    historyListEl.addEventListener('scroll', () => {
-      if (!isHistoryTouching && snapAnimId === null) {
-        scheduleHistorySnap();
+    document.addEventListener('keydown', function(e) {
+      if (document.activeElement === exprInput) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if ((e.key >= '0' && e.key <= '9') || e.key === '(' || e.key === ')' || e.key === '%') {
+        e.preventDefault();
+        insertAtCursor(e.key, false);
+      } else if (e.key === '.' || e.key === ',') {
+        e.preventDefault();
+        insertAtCursor('.', false);
+      } else if (e.key === '+' || e.key === '-' || e.key === '*' || e.key === '/') {
+        e.preventDefault();
+        const map = { '+': '+', '-': '−', '*': '×', '/': '÷' };
+        insertAtCursor(map[e.key], true);
+      } else if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        commitToHistory();
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        deleteSingleChar();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        handleClearOrRestore();
       }
-    }, { passive: true });
+    });
 
-    // --- Постоянный вывод версии (v12) цветом bg2 ---
-    (function showAppVersion() {
-      const badge = document.getElementById('versionBadge');
-      if (!badge) return;
-      badge.textContent = 'v12';
-
-      if (location.protocol.startsWith('http')) {
-        fetch('./sw.js', { cache: 'no-store' })
-          .then((r) => r.text())
-          .then((txt) => {
-            const m = txt.match(/nanocalc-(v\d+)/);
-            if (m && m[1]) badge.textContent = m[1];
-          })
-          .catch(() => {});
-      }
-    })();
-
-    // --- Магнитное выравнивание истории (ПК + смартфоны, без поломки инерции) ---
     let historyScrollTimer = null;
     let isHistoryTouching = false;
     let snapAnimId = null;
@@ -877,121 +850,12 @@
         scheduleHistorySnap();
       }
     }, { passive: true });
-    renderHistory();
-
-      exprInput.value = '';
-      recalculateLive();
-    }
-
-    let delHoldTimer = null;
-    let delHoldTriggered = false;
-
-    delBtn.addEventListener('pointerdown', function(e) {
-      if (e.button !== undefined && e.button !== 0) return;
-      delHoldTriggered = false;
-      delHoldTimer = setTimeout(function() {
-        delHoldTriggered = true;
-        deleteLastTokenWithRestore();
-      }, 300);
-    });
-
-    function cancelDelHold() {
-      if (delHoldTimer) {
-        clearTimeout(delHoldTimer);
-        delHoldTimer = null;
-      }
-    }
-
-    delBtn.addEventListener('pointerup', cancelDelHold);
-    delBtn.addEventListener('pointerleave', cancelDelHold);
-    delBtn.addEventListener('pointercancel', cancelDelHold);
-
-    const keypadEl = document.querySelector('.keypad');
-    keypadEl.addEventListener('contextmenu', (e) => e.preventDefault());
-
-    keypadEl.addEventListener('pointerdown', function(e) {
-      if (e.button !== undefined && e.button !== 0) return;
-      const btn = e.target.closest('button');
-      if (!btn || btn.dataset.action === 'backspace') return;
-
-      e.preventDefault();
-      if (document.activeElement === exprInput && isTouchDevice) {
-        exprInput.blur();
-      }
-
-      if (btn.dataset.num !== undefined) insertAtCursor(btn.dataset.num, false);
-      else if (btn.dataset.op !== undefined) insertAtCursor(btn.dataset.op, true);
-      else if (btn.dataset.action === 'decimal') insertAtCursor('.', false);
-      else if (btn.dataset.action === 'brackets') insertBrackets();
-      else if (btn.dataset.action === 'percent') insertAtCursor('%', false);
-      else if (btn.dataset.action === 'clear-restore') handleClearOrRestore();
-      else if (btn.dataset.action === 'equals') commitToHistory();
-      syncViewportHeight();
-    });
-
-    keypadEl.addEventListener('click', function(e) {
-      const btn = e.target.closest('button');
-      if (!btn || btn.dataset.action !== 'backspace') return;
-      if (!delHoldTriggered) deleteSingleChar();
-      delHoldTriggered = false;
-      syncViewportHeight();
-    });
-
-    exprInput.addEventListener('input', function() {
-      resetRestoreState();
-      const pos = exprInput.selectionStart ?? exprInput.value.length;
-      const before = exprInput.value.slice(0, pos);
-      const normalized = normalizeSpacing(exprInput.value);
-      const normBefore = normalizeSpacing(before);
-
-      exprInput.value = normalized;
-      const newPos = Math.min(normBefore.length, normalized.length);
-      exprInput.setSelectionRange(newPos, newPos);
-      recalculateLive();
-    });
-
-    exprInput.addEventListener('keydown', function(e) {
-      if (e.key === 'Enter' || e.key === '=') {
-        e.preventDefault();
-        commitToHistory();
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        deleteSingleChar();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        handleClearOrRestore();
-      }
-    });
-
-    document.addEventListener('keydown', function(e) {
-      if (document.activeElement === exprInput) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-      if ((e.key >= '0' && e.key <= '9') || e.key === '(' || e.key === ')' || e.key === '%') {
-        e.preventDefault();
-        insertAtCursor(e.key, false);
-      } else if (e.key === '.' || e.key === ',') {
-        e.preventDefault();
-        insertAtCursor('.', false);
-      } else if (e.key === '+' || e.key === '-' || e.key === '*' || e.key === '/') {
-        e.preventDefault();
-        const map = { '+': '+', '-': '−', '*': '×', '/': '÷' };
-        insertAtCursor(map[e.key], true);
-      } else if (e.key === 'Enter' || e.key === '=') {
-        e.preventDefault();
-        commitToHistory();
-      } else if (e.key === 'Backspace') {
-        e.preventDefault();
-        deleteSingleChar();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        handleClearOrRestore();
-      }
-    });
 
     renderHistory();
     recalculateLive();
-    setTimeout(() => { historyListEl.scrollTop = historyListEl.scrollHeight; }, 60);
+    setTimeout(() => {
+      historyListEl.scrollTop = historyListEl.scrollHeight;
+    }, 60);
   </script>
 </body>
 </html>
