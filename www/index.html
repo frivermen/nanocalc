@@ -232,6 +232,37 @@
       -webkit-user-select: none;
       z-index: 20;
     }
+  
+    .expr-row {
+      position: relative;
+      display: flex;
+      align-items: center;
+      overflow-x: auto;
+      overflow-y: hidden;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      touch-action: pan-x;
+    }
+
+    .expr-row::-webkit-scrollbar {
+      display: none;
+    }
+
+    .expr-input {
+      min-width: 100%;
+      width: 100%;
+      margin-left: auto;
+      flex-shrink: 0;
+      text-align: right;
+      touch-action: pan-x;
+    }
+
+    .expr-mirror {
+      position: absolute;
+      visibility: hidden;
+      pointer-events: none;
+      white-space: pre;
+    }
   </style>
 </head>
 <body>
@@ -242,7 +273,8 @@
         <div class="history-spacer" id="historySpacer"></div>
       </div>
 
-      <div class="expr-row">
+      <div class="expr-row" id="exprRow">
+        <span class="expr-mirror" id="exprMirror" aria-hidden="true"></span>
         <input
           type="text"
           id="exprInput"
@@ -305,7 +337,7 @@
     const delBtn = document.getElementById('delBtn');
     const badgeEl = document.getElementById('versionBadge');
 
-    if (badgeEl) badgeEl.textContent = 'v13';
+    if (badgeEl) badgeEl.textContent = 'v14';
 
     const STORAGE_KEY = 'gruvbox_calc_history_v1';
     let history = [];
@@ -352,7 +384,7 @@
       window.visualViewport.addEventListener('resize', syncViewportHeight);
       window.visualViewport.addEventListener('scroll', syncViewportHeight);
     }
-    window.addEventListener('resize', syncViewportHeight);
+    window.addEventListener('resize', () => { syncViewportHeight(); syncExprHorizontalScroll(); });
     window.addEventListener('pageshow', syncViewportHeight);
     window.addEventListener('orientationchange', () => setTimeout(syncViewportHeight, 150));
     syncViewportHeight();
@@ -442,6 +474,46 @@
       else liveResultEl.style.fontSize = '3.4rem';
     }
 
+    
+    const exprRowEl = document.getElementById('exprRow');
+    const exprMirrorEl = document.getElementById('exprMirror');
+
+    function syncExprHorizontalScroll() {
+      if (!exprRowEl || !exprMirrorEl) return;
+      const computed = getComputedStyle(exprInput);
+      exprMirrorEl.style.fontFamily = computed.fontFamily;
+      exprMirrorEl.style.fontSize = computed.fontSize;
+      exprMirrorEl.style.fontWeight = computed.fontWeight;
+      exprMirrorEl.style.letterSpacing = computed.letterSpacing;
+
+      const val = exprInput.value;
+      exprMirrorEl.textContent = val || exprInput.placeholder || '0';
+      const textWidth = Math.ceil(exprMirrorEl.getBoundingClientRect().width) + 14;
+      const boxWidth = exprRowEl.clientWidth;
+      const targetWidth = Math.max(boxWidth, textWidth);
+      exprInput.style.width = targetWidth + 'px';
+
+      if (targetWidth <= boxWidth) {
+        exprRowEl.scrollLeft = 0;
+        return;
+      }
+
+      const pos = exprInput.selectionStart ?? val.length;
+      if (pos >= val.length - 1) {
+        exprRowEl.scrollLeft = exprRowEl.scrollWidth;
+      } else {
+        exprMirrorEl.textContent = val.slice(0, pos);
+        const cursorOffsetFromLeft = targetWidth - textWidth + exprMirrorEl.getBoundingClientRect().width;
+        const viewLeft = exprRowEl.scrollLeft;
+        const viewRight = viewLeft + boxWidth;
+        if (cursorOffsetFromLeft < viewLeft + 24) {
+          exprRowEl.scrollLeft = Math.max(0, cursorOffsetFromLeft - 24);
+        } else if (cursorOffsetFromLeft > viewRight - 24) {
+          exprRowEl.scrollLeft = cursorOffsetFromLeft - boxWidth + 24;
+        }
+      }
+    }
+
     function recalculateLive() {
       const res = evaluateExpression(exprInput.value);
       if (res.empty) {
@@ -455,6 +527,7 @@
       }
       adjustResultFontSize();
       updateClearButton();
+      syncExprHorizontalScroll();
     }
 
     function insertAtCursor(text, isOperator) {
